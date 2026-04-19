@@ -163,6 +163,7 @@ small coherent mechanism change
 
 More detail:
 
+- `docs/version_history.md`
 - `docs/versioning.md`
 
 ## Current Status
