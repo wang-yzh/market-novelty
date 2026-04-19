@@ -1,0 +1,36 @@
+[project]
+name = "market-novelty"
+version = "0.1.0"
+description = "Novelty, ecology, and evolutionary reinforcement learning experiments in synthetic financial markets."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.10.0",
+    "numpy>=2.0.0",
+    "pandas>=3.0.2",
+    "rich>=15.0.0",
+    "scipy>=1.17.1",
+    "seaborn>=0.13.2",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+include = ["src", "scripts"]
+venvPath = "."
+venv = ".venv"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.408",
+    "pytest>=9.0.3",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.15.10",
+]
