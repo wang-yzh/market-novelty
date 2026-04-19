@@ -21,11 +21,15 @@ def main():
     parser.add_argument("--generations", type=int, default=60)
     parser.add_argument("--population", type=int, default=32)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--window-size", type=int, default=10)
+    parser.add_argument("--encoder-window-size", type=int, default=6)
+    parser.add_argument("--max-steps", type=int, default=200)
+    parser.add_argument("--eval-seeds", type=int, default=8)
     args = parser.parse_args()
     
     rng = np.random.default_rng(args.seed)
-    env = EldritchMarketEnv(window_size=10, max_steps=200)
-    encoder = EldritchStateEncoder(window_size=6)
+    env = EldritchMarketEnv(window_size=args.window_size, max_steps=args.max_steps)
+    encoder = EldritchStateEncoder(window_size=args.encoder_window_size)
     
     population = [QAgent(encoder.n_states, env.n_actions, rng) for _ in range(args.population)]
     archive = NoveltyArchive(size=150, max_items=400)
@@ -76,7 +80,7 @@ def main():
                         # Total reward in our Rollout convention is cumulative equity return
                         rollout = Rollout(states, positions, actions, rewards, info["success"], len(actions), info["equity"]-1.0)
                         archive.add(positions, info["success"])
-                        kind = motif_bank.add_rollout(rollout, 200)
+                        kind = motif_bank.add_rollout(rollout, env.max_steps)
                         if kind == "confirmed_fast":
                             fast_success_count += 1
                         if kind and kind.startswith("confirmed"):
@@ -87,7 +91,7 @@ def main():
         scores, profits, drawdowns, sharpes, turnovers = [], [], [], [], []
         for agent in population:
             eval_e, eval_dds, eval_sharpes, eval_turnovers = [], [], [], []
-            for i in range(8):
+            for i in range(args.eval_seeds):
                 obs = env.reset(seed=9000 + i)
                 done = False
                 eqs = [1.0]
@@ -156,7 +160,9 @@ def main():
         "state_space": encoder.n_states,
         "population": args.population,
         "generations": args.generations,
-        "eval_seeds": 8,
+        "eval_seeds": args.eval_seeds,
+        "window_size": args.window_size,
+        "encoder_window_size": args.encoder_window_size,
         "env_max_steps": env.max_steps,
         "schedule": schedule,
         "bootstrap_patience": bootstrap_patience,

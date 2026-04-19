@@ -20,11 +20,15 @@ def main():
     parser.add_argument("--generations", type=int, default=60)
     parser.add_argument("--population", type=int, default=36)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--window-size", type=int, default=10)
+    parser.add_argument("--encoder-window-size", type=int, default=6)
+    parser.add_argument("--max-steps", type=int, default=200)
+    parser.add_argument("--eval-seeds", type=int, default=5)
     args = parser.parse_args()
     
     rng = np.random.default_rng(args.seed)
-    env = EldritchMarketEnv(window_size=10, max_steps=200)
-    encoder = EldritchStateEncoder(window_size=6)
+    env = EldritchMarketEnv(window_size=args.window_size, max_steps=args.max_steps)
+    encoder = EldritchStateEncoder(window_size=args.encoder_window_size)
     
     population = [QAgent(encoder.n_states, env.n_actions, rng) for _ in range(args.population)]
     archive = NoveltyArchive(size=150, max_items=500)
@@ -78,7 +82,7 @@ def main():
         for agent in population:
             eval_e = []
             eval_drawdowns, eval_sharpes, eval_turnovers = [], [], []
-            for i in range(5):
+            for i in range(args.eval_seeds):
                 obs = env.reset(seed=9000 + i)
                 done = False
                 equities = [1.0]
@@ -146,7 +150,9 @@ def main():
         "state_space": encoder.n_states,
         "population": args.population,
         "generations": args.generations,
-        "eval_seeds": 5,
+        "eval_seeds": args.eval_seeds,
+        "window_size": args.window_size,
+        "encoder_window_size": args.encoder_window_size,
         "env_max_steps": env.max_steps,
     }
     csv_path, _meta_path = write_market_report(report_dir, f"ecology_v3_main_seed{args.seed}", rows, metadata)

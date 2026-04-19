@@ -20,11 +20,15 @@ def main():
     parser.add_argument("--generations", type=int, default=60)
     parser.add_argument("--population", type=int, default=36) # Increased population for ecology
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--window-size", type=int, default=10)
+    parser.add_argument("--encoder-window-size", type=int, default=6)
+    parser.add_argument("--max-steps", type=int, default=250)
+    parser.add_argument("--eval-seeds", type=int, default=5)
     args = parser.parse_args()
     
     rng = np.random.default_rng(args.seed)
-    env = EldritchMarketEnv(window_size=10, max_steps=250)
-    encoder = EldritchStateEncoder(window_size=6)
+    env = EldritchMarketEnv(window_size=args.window_size, max_steps=args.max_steps)
+    encoder = EldritchStateEncoder(window_size=args.encoder_window_size)
     
     population = [QAgent(encoder.n_states, env.n_actions, rng) for _ in range(args.population)]
     archive = NoveltyArchive(size=150, max_items=500)
@@ -71,7 +75,7 @@ def main():
                         if done:
                             r = Rollout(states, positions, actions, rewards, info["success"], len(actions), sum(rewards))
                             archive.add(positions, info["success"])
-                            niche_archive.add(agent, r, info["equity"]-1.0, 250)
+                            niche_archive.add(agent, r, info["equity"]-1.0, env.max_steps)
                             rollout_scores.append(archive.trajectory_novelty(positions) + 0.1 * info["equity"])
                             break
                 scores.append(np.mean(rollout_scores))
@@ -88,7 +92,7 @@ def main():
                     action = agent.act(state, 0.1)
                     obs, reward, done, info = env.step(action)
                 score = info["equity"] - 1.0 + 0.05 * len(niche_archive)
-                niche_archive.add(agent, Rollout([0], [(0,0)], [], [], info["success"], 1, 0), score, 250)
+                niche_archive.add(agent, Rollout([0], [(0,0)], [], [], info["success"], 1, 0), score, env.max_steps)
                 scores.append(score)
             niche_elites = niche_archive.best(args.population // 4)
             population = evolve_population(population, scores, rng, mutation_scale=0.08)
@@ -157,7 +161,7 @@ def main():
         profits, drawdowns, sharpes, turnovers = [], [], [], []
         for agent in population:
             agent_profits, agent_dds, agent_sharpes, agent_turnovers = [], [], [], []
-            for i in range(5):
+            for i in range(args.eval_seeds):
                 obs = env.reset(seed=9500+i)
                 done = False
                 equities = [1.0]
@@ -218,7 +222,9 @@ def main():
         "state_space": encoder.n_states,
         "population": args.population,
         "generations": args.generations,
-        "eval_seeds": 5,
+        "eval_seeds": args.eval_seeds,
+        "window_size": args.window_size,
+        "encoder_window_size": args.encoder_window_size,
         "env_max_steps": env.max_steps,
         "schedule": schedule,
     }

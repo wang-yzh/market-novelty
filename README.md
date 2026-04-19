@@ -121,6 +121,18 @@ Run the ecology v3 branch:
 uv run python scripts/train_ecology_v3_main.py --seed 7
 ```
 
+Run the aligned active-v3 comparison probe:
+
+```bash
+.venv/bin/python scripts/run_active_v3_benchmark.py \
+  --seeds 7 \
+  --generations 2 \
+  --population 6 \
+  --max-steps 200 \
+  --eval-seeds 5 \
+  --summary-name active_v3_benchmark_probe
+```
+
 ## Quality Checks
 
 The full repository still contains older exploratory scripts and frozen version
@@ -163,6 +175,7 @@ small coherent mechanism change
 
 More detail:
 
+- `docs/active_v3_benchmark_probe.md`
 - `docs/version_history.md`
 - `docs/versioning.md`
 

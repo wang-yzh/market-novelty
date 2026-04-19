@@ -20,11 +20,15 @@ def main():
     parser.add_argument("--generations", type=int, default=60)
     parser.add_argument("--population", type=int, default=32)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--window-size", type=int, default=10)
+    parser.add_argument("--encoder-window-size", type=int, default=6)
+    parser.add_argument("--max-steps", type=int, default=250)
+    parser.add_argument("--eval-seeds", type=int, default=10)
     args = parser.parse_args()
     
     rng = np.random.default_rng(args.seed)
-    env = EldritchMarketEnv(window_size=10, max_steps=250)
-    encoder = EldritchStateEncoder(window_size=6) # Advanced v3 encoder
+    env = EldritchMarketEnv(window_size=args.window_size, max_steps=args.max_steps)
+    encoder = EldritchStateEncoder(window_size=args.encoder_window_size) # Advanced v3 encoder
     
     population = [QAgent(encoder.n_states, env.n_actions, rng) for _ in range(args.population)]
     archive = NoveltyArchive(size=150, max_items=500)
@@ -71,14 +75,14 @@ def main():
                             replay_bank.add(rollout)
                         break
 
-        # Robustness Evaluation on 10 Seeds
+        # Robustness Evaluation
         scores = []
         profits, drawdowns, sharpes, turnovers = [], [], [], []
         survival_count = 0
         for agent in population:
             eval_profits, eval_drawdowns, eval_sharpes, eval_turnovers = [], [], [], []
             survived = 0
-            for i in range(10):
+            for i in range(args.eval_seeds):
                 obs = env.reset(seed=9000 + i)
                 done = False
                 equities = [1.0]
@@ -115,7 +119,7 @@ def main():
             avg_s = np.mean(eval_sharpes)
             avg_t = np.mean(eval_turnovers)
             
-            scores.append(avg_profit + 0.2 * (survived/10))
+            scores.append(avg_profit + 0.2 * (survived / args.eval_seeds))
             profits.append(avg_profit)
             drawdowns.append(avg_dd)
             sharpes.append(avg_s)
@@ -149,7 +153,7 @@ def main():
         }
         rows.append(report_row)
         
-        total_surv = survival_count / (len(population) * 10)
+        total_surv = survival_count / (len(population) * args.eval_seeds)
         print(f"Gen {gen:2} | Phase: {phase:7} | Profit: {report_row['profit']:+.4f} | Surv: {total_surv:.1%} | Score: {report_row['score']:.4f}")
 
     report_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
@@ -159,7 +163,9 @@ def main():
         "state_space": encoder.n_states,
         "population": args.population,
         "generations": args.generations,
-        "eval_seeds": 10,
+        "eval_seeds": args.eval_seeds,
+        "window_size": args.window_size,
+        "encoder_window_size": args.encoder_window_size,
         "env_max_steps": env.max_steps,
     }
     csv_path, _meta_path = write_market_report(report_dir, f"benchmark_v3_seed{args.seed}", rows, metadata)
