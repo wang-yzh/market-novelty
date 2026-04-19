@@ -7,22 +7,24 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
 
 import numpy as np
 import argparse
-import pickle
 from market.env_v3 import EldritchMarketEnv
 from market.encoders_v3 import EldritchStateEncoder
+from market.reporting import save_agent_checkpoint, write_market_report
 from agents import QAgent, Rollout
 from evolution import evolve_population, EvalResult
 from novelty import NoveltyArchive
 from replay import SuccessReplayBank
-from ecology import NicheArchive, MotifBank
+from ecology import MotifBank
 
 def _fast_success_threshold(max_steps: int) -> int:
     # Target very fast moves: 15% of max window
     return max(10, int(max_steps * 0.15))
 
 def _add_fast_success(max_steps, replay_bank, motif_bank, rollout) -> bool:
-    if not rollout.success: return False
-    if rollout.steps > _fast_success_threshold(max_steps): return False
+    if not rollout.success:
+        return False
+    if rollout.steps > _fast_success_threshold(max_steps):
+        return False
     replay_bank.add(rollout)
     motif_bank.add_success(rollout)
     return True
@@ -48,9 +50,7 @@ def main():
     population = [QAgent(encoder.n_states, env.n_actions, rng) for _ in range(args.population)]
     archive = NoveltyArchive(size=150, max_items=400)
     replay_bank = SuccessReplayBank(max_items=200)
-    niche_archive = NicheArchive(max_cells=128)
     motif_bank = MotifBank(max_items=160)
-    hall_of_fame = [agent.clone() for agent in population[:6]]
     rows = []
     
     schedule = ("anchored_explore", "operate", "free_explore", "operate", "fast_replay")
@@ -58,7 +58,7 @@ def main():
     phase_age = 0
     phase_len = 4
     
-    print(f"--- MOTIF FAST REPLAY v3 BENCHMARK ---")
+    print("--- MOTIF FAST REPLAY v3 BENCHMARK ---")
     print(f"States: {encoder.n_states} | Motif-based Anchoring Enabled")
     
     for gen in range(args.generations):
@@ -112,7 +112,8 @@ def main():
                 while not done:
                     state = encoder.encode(obs)
                     action = agent.act(state, 0.0)
-                    if action != last_pos: pos_changes += 1
+                    if action != last_pos:
+                        pos_changes += 1
                     last_pos = action
                     obs, reward, done, info = env.step(action)
                     equities.append(info["equity"])
@@ -125,10 +126,11 @@ def main():
                 eval_sharpes.append(np.mean(rets) / np.std(rets) if np.std(rets) > 0 else 0)
                 eval_turnovers.append(pos_changes / len(equities))
             
-            avg_equity = np.mean(eval_results)
+            avg_equity = float(np.mean(eval_results))
             avg_p = avg_equity - 1.0
             success_rate = sum(1 for e in eval_results if e > 1.05) / 8
-            dummy_res = EvalResult(success_rate, 100.0, 0.0, avg_equity, None)
+            dummy_rollout = Rollout([0], [(0, 0)], [], [], False, 0, 0.0)
+            dummy_res = EvalResult(success_rate, 100.0, 0.0, avg_equity, dummy_rollout)
             novelty = archive.trajectory_novelty(positions)
             
             scores.append(_fast_result_score(dummy_res, len(motif_bank.items), novelty, 200))
@@ -151,7 +153,7 @@ def main():
             
         best_idx = np.argmax(scores)
         report_row = {
-            "method": "motif_fast_replay_v3",
+            "method": "market_motif_fast_replay_v3",
             "seed": args.seed,
             "generation": gen,
             "profit": round(profits[best_idx], 6),
@@ -165,20 +167,26 @@ def main():
         rows.append(report_row)
         print(f"Gen {gen:2} | Phase: {phase:16} | Profit: {report_row['profit']:+.4f} | Motifs: {report_row['motif_count']:3}")
 
-    # Final Save
-    import csv
-    output_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    with open(output_dir / f"motif_fast_v3_seed{args.seed}.csv", "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=report_row.keys())
-        writer.writeheader()
-        writer.writerows(rows)
-
-    output_ckpt = Path(__file__).resolve().parents[1] / "outputs" / "checkpoints_motif_fast"
-    output_ckpt.mkdir(parents=True, exist_ok=True)
-    with open(output_ckpt / "best_motif_fast_agent.pkl", "wb") as f:
-        pickle.dump(population[np.argmax(scores)], f)
-    print(f"Motif-Fast-Replay Training Complete. Report saved to {output_dir}")
+    report_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
+    metadata = {
+        "method": report_row["method"],
+        "seed": args.seed,
+        "state_space": encoder.n_states,
+        "population": args.population,
+        "generations": args.generations,
+        "eval_seeds": 8,
+        "env_max_steps": env.max_steps,
+        "schedule": schedule,
+    }
+    csv_path, _meta_path = write_market_report(report_dir, f"motif_fast_v3_seed{args.seed}", rows, metadata)
+    checkpoint_dir = Path(__file__).resolve().parents[1] / "outputs" / "checkpoints_motif_fast"
+    checkpoint_path = save_agent_checkpoint(
+        checkpoint_dir,
+        "best_motif_fast_agent.pkl",
+        population[np.argmax(scores)],
+    )
+    print(f"Motif-fast-replay training complete. Report saved to {csv_path}")
+    print(f"Agent saved to {checkpoint_path}")
 
 if __name__ == "__main__":
     main()

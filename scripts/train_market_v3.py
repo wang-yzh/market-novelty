@@ -7,9 +7,9 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
 
 import numpy as np
 import argparse
-import pickle
 from market.env_v3 import EldritchMarketEnv
 from market.encoders_v3 import EldritchStateEncoder
+from market.reporting import save_agent_checkpoint, write_market_report
 from agents import QAgent, Rollout
 from evolution import evolve_population
 from novelty import NoveltyArchive
@@ -152,15 +152,7 @@ def main():
         total_surv = survival_count / (len(population) * 10)
         print(f"Gen {gen:2} | Phase: {phase:7} | Profit: {report_row['profit']:+.4f} | Surv: {total_surv:.1%} | Score: {report_row['score']:.4f}")
 
-    # Save benchmark result as CSV
-    import csv
     report_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
-    report_dir.mkdir(parents=True, exist_ok=True)
-    with open(report_dir / f"benchmark_v3_seed{args.seed}.csv", "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=report_row.keys())
-        writer.writeheader()
-        writer.writerows(rows)
-
     metadata = {
         "method": report_row["method"],
         "seed": args.seed,
@@ -168,18 +160,17 @@ def main():
         "population": args.population,
         "generations": args.generations,
         "eval_seeds": 10,
+        "env_max_steps": env.max_steps,
     }
-    with open(report_dir / f"benchmark_v3_seed{args.seed}_meta.json", "w") as f:
-        import json
-        json.dump(metadata, f, indent=2, sort_keys=True)
+    csv_path, _meta_path = write_market_report(report_dir, f"benchmark_v3_seed{args.seed}", rows, metadata)
     
     # Save agent
     checkpoint_dir = Path(__file__).resolve().parents[1] / "outputs" / "checkpoints_v3"
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     best_agent = population[np.argmax(scores)]
-    with open(checkpoint_dir / "benchmark_v3_agent.pkl", "wb") as f:
-        pickle.dump(best_agent, f)
-    print(f"\nBenchmark complete. Agent saved to {checkpoint_dir}/benchmark_v3_agent.pkl")
+    checkpoint_path = save_agent_checkpoint(checkpoint_dir, "benchmark_v3_agent.pkl", best_agent)
+    print(f"\nBenchmark complete. Report saved to {csv_path}")
+    print(f"Agent saved to {checkpoint_path}")
 
 if __name__ == "__main__":
     main()

@@ -7,15 +7,14 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
 
 import numpy as np
 import argparse
-import pickle
-import csv
 from market.env_v3 import EldritchMarketEnv
 from market.encoders_v3 import EldritchStateEncoder
+from market.reporting import save_agent_checkpoint, write_market_report
 from agents import QAgent, Rollout
-from evolution import evolve_population, EvalResult
+from evolution import evolve_population
 from novelty import NoveltyArchive
 from replay import SuccessReplayBank
-from ecology import NicheArchive, ScoredMotifBank
+from ecology import ScoredMotifBank
 
 def main():
     parser = argparse.ArgumentParser()
@@ -31,9 +30,7 @@ def main():
     population = [QAgent(encoder.n_states, env.n_actions, rng) for _ in range(args.population)]
     archive = NoveltyArchive(size=150, max_items=400)
     replay_bank = SuccessReplayBank(max_items=200)
-    niche_archive = NicheArchive(max_cells=128)
     motif_bank = ScoredMotifBank(max_items=160)
-    hall_of_fame = [agent.clone() for agent in population[:6]]
     
     schedule = ("anchored_explore", "operate", "free_explore", "operate", "fast_replay")
     phase_idx = 0
@@ -43,12 +40,11 @@ def main():
     fast_success_count = 0
     rows = []
     
-    print(f"--- MOTIF BOOTSTRAP REPLAY v3 BENCHMARK ---")
+    print("--- MOTIF BOOTSTRAP REPLAY v3 BENCHMARK ---")
     print(f"States: {encoder.n_states} | Cold-start Bootstrap Enabled")
     
     for gen in range(args.generations):
         phase = schedule[phase_idx]
-        bootstrap_enabled = fast_success_count == 0 and gen >= bootstrap_patience
         is_explore = phase.endswith("explore")
         is_anchored = phase.startswith("anchored")
         
@@ -81,8 +77,10 @@ def main():
                         rollout = Rollout(states, positions, actions, rewards, info["success"], len(actions), info["equity"]-1.0)
                         archive.add(positions, info["success"])
                         kind = motif_bank.add_rollout(rollout, 200)
-                        if kind == "confirmed_fast": fast_success_count += 1
-                        if kind and kind.startswith("confirmed"): replay_bank.add(rollout)
+                        if kind == "confirmed_fast":
+                            fast_success_count += 1
+                        if kind and kind.startswith("confirmed"):
+                            replay_bank.add(rollout)
                         break
 
         # Evaluation & Contract Metrics
@@ -98,7 +96,8 @@ def main():
                 while not done:
                     state = encoder.encode(obs)
                     action = agent.act(state, 0.0)
-                    if action != last_pos: pos_chg += 1
+                    if action != last_pos:
+                        pos_chg += 1
                     last_pos = action
                     obs, reward, done, info = env.step(action)
                     eqs.append(info["equity"])
@@ -112,7 +111,6 @@ def main():
             
             avg_e = np.mean(eval_e)
             success_rate = sum(1 for e in eval_e if e > 1.05) / 8
-            novelty = archive.trajectory_novelty(positions)
             
             # Fitness: Survival + Profit + Motif Reuse Bonus
             score = (avg_e - 1.0) + 0.2 * success_rate + 0.05 * min(1.0, len(motif_bank)/20.0)
@@ -136,7 +134,7 @@ def main():
             
         best_idx = np.argmax(scores)
         report_row = {
-            "method": "motif_bootstrap_replay_v3",
+            "method": "market_motif_bootstrap_replay_v3",
             "seed": args.seed,
             "generation": gen,
             "profit": round(profits[best_idx], 6),
@@ -151,14 +149,27 @@ def main():
         
         print(f"Gen {gen:2} | Phase: {phase:16} | Profit: {report_row['profit']:+.4f} | Motifs: {report_row['motif_count']:3} (C:{motif_bank.kind_count('candidate')})")
 
-    # Save
-    output_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    with open(output_dir / f"bootstrap_v3_seed{args.seed}.csv", "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=report_row.keys())
-        writer.writeheader()
-        writer.writerows(rows)
-    print(f"Bootstrap Training Complete. Report saved.")
+    report_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
+    metadata = {
+        "method": report_row["method"],
+        "seed": args.seed,
+        "state_space": encoder.n_states,
+        "population": args.population,
+        "generations": args.generations,
+        "eval_seeds": 8,
+        "env_max_steps": env.max_steps,
+        "schedule": schedule,
+        "bootstrap_patience": bootstrap_patience,
+    }
+    csv_path, _meta_path = write_market_report(report_dir, f"bootstrap_v3_seed{args.seed}", rows, metadata)
+    checkpoint_dir = Path(__file__).resolve().parents[1] / "outputs" / "checkpoints_bootstrap_v3"
+    checkpoint_path = save_agent_checkpoint(
+        checkpoint_dir,
+        "best_bootstrap_v3_agent.pkl",
+        population[np.argmax(scores)],
+    )
+    print(f"Bootstrap training complete. Report saved to {csv_path}")
+    print(f"Agent saved to {checkpoint_path}")
 
 if __name__ == "__main__":
     main()

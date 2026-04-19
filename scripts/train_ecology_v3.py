@@ -7,13 +7,12 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
 
 import numpy as np
 import argparse
-import pickle
 from market.env_v3 import EldritchMarketEnv
 from market.encoders_v3 import EldritchStateEncoder
+from market.reporting import save_agent_checkpoint, write_market_report
 from agents import QAgent, Rollout
 from evolution import evolve_population
 from novelty import NoveltyArchive
-from replay import SuccessReplayBank
 from ecology import NicheArchive, MotifBank
 
 def main():
@@ -29,7 +28,6 @@ def main():
     
     population = [QAgent(encoder.n_states, env.n_actions, rng) for _ in range(args.population)]
     archive = NoveltyArchive(size=150, max_items=500)
-    replay_bank = SuccessReplayBank(max_items=300)
     niche_archive = NicheArchive(max_cells=128)
     motif_bank = MotifBank(max_items=128)
     hall_of_fame = [agent.clone() for agent in population[:6]]
@@ -42,7 +40,7 @@ def main():
     phase_age = 0
     phase_len = 4
     
-    print(f"--- CYCLIC ECOLOGY v3 TRAINING ---")
+    print("--- CYCLIC ECOLOGY v3 TRAINING ---")
     print(f"States: {encoder.n_states} | Phase Flow: {schedule}")
     
     for gen in range(args.generations):
@@ -167,7 +165,8 @@ def main():
                 last_pos = 0
                 while not done:
                     action = agent.act(encoder.encode(obs), 0.0)
-                    if action != last_pos: pos_changes += 1
+                    if action != last_pos:
+                        pos_changes += 1
                     last_pos = action
                     obs, r, done, info = env.step(action)
                     equities.append(info["equity"])
@@ -192,7 +191,7 @@ def main():
         
         best_idx = np.argmax(eval_scores)
         report_row = {
-            "method": "cyclic_ecology_v3",
+            "method": "market_cyclic_ecology_v3",
             "seed": args.seed,
             "generation": gen,
             "profit": round(profits[best_idx], 6),
@@ -212,20 +211,23 @@ def main():
             
         print(f"Gen {gen:2} | Phase: {phase:12} | Profit: {report_row['profit']:+.4f} | Niches: {report_row['niche_count']:3}")
 
-    # Final Save
-    import csv
-    output_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    with open(output_dir / f"ecology_v3_seed{args.seed}.csv", "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=report_row.keys())
-        writer.writeheader()
-        writer.writerows(rows)
+    report_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
+    metadata = {
+        "method": report_row["method"],
+        "seed": args.seed,
+        "state_space": encoder.n_states,
+        "population": args.population,
+        "generations": args.generations,
+        "eval_seeds": 5,
+        "env_max_steps": env.max_steps,
+        "schedule": schedule,
+    }
+    csv_path, _meta_path = write_market_report(report_dir, f"ecology_v3_seed{args.seed}", rows, metadata)
 
-    output_ckpt = Path(__file__).resolve().parents[1] / "outputs" / "checkpoints_ecology"
-    output_ckpt.mkdir(parents=True, exist_ok=True)
-    with open(output_ckpt / "best_ecology_agent.pkl", "wb") as f:
-        pickle.dump(hall_of_fame[0], f)
-    print(f"Ecology Training Complete. Report saved to {output_dir}")
+    checkpoint_dir = Path(__file__).resolve().parents[1] / "outputs" / "checkpoints_ecology"
+    checkpoint_path = save_agent_checkpoint(checkpoint_dir, "best_ecology_agent.pkl", hall_of_fame[0])
+    print(f"Ecology training complete. Report saved to {csv_path}")
+    print(f"Agent saved to {checkpoint_path}")
 
 if __name__ == "__main__":
     main()

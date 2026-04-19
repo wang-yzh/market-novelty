@@ -7,12 +7,10 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
 
 import numpy as np
 import argparse
-import pickle
-import csv
 from market.env_v3 import EldritchMarketEnv
 from market.encoders_v3 import EldritchStateEncoder
+from market.reporting import save_agent_checkpoint, write_market_report
 from agents import QAgent, Rollout
-from evolution import evolve_population
 from novelty import NoveltyArchive
 from ecology_v3 import EcologyV3Archive
 from ecology import ScoredMotifBank
@@ -37,8 +35,8 @@ def main():
     # V3 NO PHASES - Continuous High-Stakes Evolution
     rows = []
     
-    print(f"--- ECOLOGY V3 (SURVIVAL INSTINCT) ---")
-    print(f"Mandate: Pay Rent (Profit) or Face Eviction. Blended Rewards.")
+    print("--- ECOLOGY V3 (SURVIVAL INSTINCT) ---")
+    print("Mandate: Pay Rent (Profit) or Face Eviction. Blended Rewards.")
     
     for gen in range(args.generations):
         # 1. Training with 70/30 Instinctive Reward
@@ -70,24 +68,41 @@ def main():
                         
                         novelty = archive.trajectory_novelty([(s % 50, s // 50) for s in states])
                         niche_archive.add(agent, r, info["equity"]-1.0, novelty, info["regime"], 200)
-                        if info["equity"] > 1.02: motif_bank.add_rollout(r, 200)
+                        if info["equity"] > 1.02:
+                            motif_bank.add_rollout(r, 200)
                         break
 
         # 2. Evaluation
         scores = []
-        profits = []
+        profits, drawdowns, sharpes, turnovers = [], [], [], []
         for agent in population:
             eval_e = []
+            eval_drawdowns, eval_sharpes, eval_turnovers = [], [], []
             for i in range(5):
                 obs = env.reset(seed=9000 + i)
                 done = False
+                equities = [1.0]
+                pos_changes = 0
+                last_pos = 0
                 while not done:
                     action = agent.act(encoder.encode(obs), 0.0)
+                    if action != last_pos:
+                        pos_changes += 1
+                    last_pos = action
                     obs, reward, done, info = env.step(action)
+                    equities.append(info["equity"])
                 eval_e.append(info["equity"])
+                peaks = np.maximum.accumulate(equities)
+                eval_drawdowns.append(np.max((peaks - equities) / peaks))
+                rets = np.diff(equities) / equities[:-1]
+                eval_sharpes.append(np.mean(rets) / np.std(rets) if np.std(rets) > 0 else 0)
+                eval_turnovers.append(pos_changes / len(equities))
             avg_p = np.mean(eval_e) - 1.0
             scores.append(avg_p)
             profits.append(avg_p)
+            drawdowns.append(np.mean(eval_drawdowns))
+            sharpes.append(np.mean(eval_sharpes))
+            turnovers.append(np.mean(eval_turnovers))
             
         # 3. Instinctive Evolution
         # Sample based on 'Merchant' bias (profitable agents)
@@ -107,16 +122,39 @@ def main():
                 motif_bank.reinforce(agent, rng, passes=5, reward=0.12)
                 
         best_p = max(profits)
+        best_idx = int(np.argmax(profits))
         merchants = sum(1 for cell in niche_archive.cells.values() for e in cell if e.is_merchant)
+        report_row = {
+            "method": "market_ecology_v3_instinct",
+            "seed": args.seed,
+            "generation": gen,
+            "profit": round(profits[best_idx], 6),
+            "drawdown": round(drawdowns[best_idx], 6),
+            "sharpe_like": round(sharpes[best_idx], 6),
+            "turnover": round(turnovers[best_idx], 6),
+            "motif_count": len(motif_bank),
+            "niche_count": len(niche_archive),
+            "score": round(scores[best_idx], 6),
+        }
+        rows.append(report_row)
         print(f"Gen {gen:2} | Profit: {best_p:+.4f} | Niches: {len(niche_archive):3} | Merchants: {merchants:3}")
 
-    # Final Save
-    import csv
-    output_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    report_row = {"method": "ecology_v3_instinct", "profit": round(best_p, 6)}
-    # (Simplified reporting for the console preview)
-    print(f"V3 Instinct Training Complete. Best profit achieved: {best_p:+.4f}")
+    report_dir = Path(__file__).resolve().parents[1] / "outputs" / "reports"
+    metadata = {
+        "method": report_row["method"],
+        "seed": args.seed,
+        "state_space": encoder.n_states,
+        "population": args.population,
+        "generations": args.generations,
+        "eval_seeds": 5,
+        "env_max_steps": env.max_steps,
+    }
+    csv_path, _meta_path = write_market_report(report_dir, f"ecology_v3_main_seed{args.seed}", rows, metadata)
+    checkpoint_dir = Path(__file__).resolve().parents[1] / "outputs" / "checkpoints_ecology_v3"
+    checkpoint_path = save_agent_checkpoint(checkpoint_dir, "best_ecology_v3_main_agent.pkl", population[np.argmax(scores)])
+    print(f"V3 instinct training complete. Best profit achieved: {best_p:+.4f}")
+    print(f"Report saved to {csv_path}")
+    print(f"Agent saved to {checkpoint_path}")
 
 if __name__ == "__main__":
     main()
