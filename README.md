@@ -13,6 +13,7 @@ and lineage history.
 Closure note:
 
 - `docs/project_closure_2026-04-20.md`
+- `docs/archive/README.md`
 
 Market Novelty is an experimental research repo for novelty, replay, ecology,
 and evolutionary adaptation in synthetic financial markets.
@@ -192,6 +193,22 @@ More detail:
 - `docs/active_v3_benchmark_probe.md`
 - `docs/version_history.md`
 - `docs/versioning.md`
+- `docs/archive/README.md`
+
+## Archive Map
+
+Use these files when reopening the repository after a break:
+
+- `docs/project_closure_2026-04-20.md`
+  Final closure note and why the market line is now historical only.
+- `docs/market_benchmark_contract.md`
+  The reporting contract for the active market-v3 slice.
+- `docs/version_history.md`
+  Short history of the major version line changes.
+- `docs/archive/README.md`
+  Archive navigation guide and links to older material.
+- `versions/`
+  Pre-git frozen snapshots that should be treated as historical references.
 
 ## Current Status
 
