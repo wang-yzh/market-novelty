@@ -192,18 +192,54 @@ Lesson:
 The repo is still not fully cleaned, but the active v3 family now speaks one
 engineering language. That is enough to begin disciplined market comparison.
 
+### `337fdd3 Align lockfile for shared environment`
+
+Added:
+
+- corrected `uv.lock` for the market project itself;
+- shared playground virtualenv compatibility;
+- `.venv` symlink ignore handling.
+
+Lesson:
+
+The project can remain runnable as an archived reference without carrying a
+separate duplicated virtual environment.
+
+### Untagged: `project closure`
+
+Recorded:
+
+- the decision to archive this repo as a market-domain stress-test reference;
+- the final project-closure document;
+- the decision not to continue market-first algorithm development as the active
+  research line.
+
+Final answer:
+
+```text
+Market Novelty produced useful domain lessons.
+It did not establish a persistent artificial-life population system.
+It should not be the foundation of the next project.
+```
+
+Lesson:
+
+Finance should return later as a difficult habitat, not as the starting point.
+The next project should first make organism, inheritance, and lineage mechanics
+visible in a cleaner world.
+
 ## Current State
 
 Current branch:
 
 ```text
-main
+experiment/active-v3-benchmark
 ```
 
-Current latest commit:
+Current latest archived commit before closure docs:
 
 ```text
-37efaca Align active market v3 scripts to benchmark contract
+337fdd3 Align lockfile for shared environment
 ```
 
 Current active comparison set:
@@ -225,24 +261,24 @@ Current active comparison set:
 4. The current repo was too fragmented to support serious iteration until the
    active v3 scripts were aligned.
 
-## Recommended Next Direction
-
-Do not add another algorithm family immediately.
-
-First establish a stable market benchmark table across the aligned active v3
-scripts:
+Archive document:
 
 ```text
-market_cyclic_replay_v3
-market_motif_bootstrap_replay_v3
-market_motif_fast_replay_v3
-market_cyclic_ecology_v3
-market_ecology_v3_instinct
+docs/project_closure_2026-04-20.md
 ```
 
-Then decide:
+## Recommended Next Direction
 
-- which line deserves deeper development;
-- which line only produced engineering noise;
-- whether the market project should next import the pretraining-transfer frame
-  from Maze instead of inventing more local variants.
+Do not continue optimizing this repo as the main research line.
+
+Keep it as a reference for:
+
+```text
+regime-aware habitats
+survival-pressure metrics
+market reporting contracts
+failure cases where novelty and profit conflict
+```
+
+The next active project should begin with artificial-life population ontology,
+not financial reward optimization.

@@ -1,5 +1,19 @@
 # Market Novelty
 
+## Archive Notice
+
+This project was archived on 2026-04-20.
+
+It remains a historical market-domain stress-test reference for novelty,
+ecology, motif replay, and regime-aware evaluation. It is no longer the active
+research line. The next project should not begin from finance; it should begin
+from a cleaner artificial-life world with persistent populations, inheritance,
+and lineage history.
+
+Closure note:
+
+- `docs/project_closure_2026-04-20.md`
+
 Market Novelty is an experimental research repo for novelty, replay, ecology,
 and evolutionary adaptation in synthetic financial markets.
 
